@@ -4,6 +4,7 @@ import android.util.Log
 import okhttp3.* // OkHttp, Request, WebSocket, WebSocketListener
 import okio.ByteString
 import org.json.JSONObject // For sending/receiving JSON
+import com.laurenz.wordextremist.model.ClientAction
 import com.laurenz.wordextremist.util.TokenManager
 
 class GameWebSocketClient(
@@ -113,13 +114,7 @@ class GameWebSocketClient(
     }
 
     fun sendPlayerAction(actionType: String, payload: Map<String, Any?>?) {
-        val action = JSONObject().apply {
-            put("action_type", actionType)
-            if (payload != null) {
-                put("payload", JSONObject(payload))
-            }
-
-        }
+        val action = ClientAction.message(actionType, payload)
         sendMessage(action)
     }
 

@@ -43,6 +43,7 @@ import com.laurenz.wordextremist.model.GameState
 import com.laurenz.wordextremist.model.PlayerTurn
 import com.laurenz.wordextremist.network.GameWebSocketClient
 import com.laurenz.wordextremist.model.RoundEndReason
+import com.laurenz.wordextremist.model.ClientAction
 import com.laurenz.wordextremist.model.GameOver
 import com.laurenz.wordextremist.model.ServerEvent
 import com.laurenz.wordextremist.model.serverErrorText
@@ -1177,7 +1178,7 @@ class MainActivity : AppCompatActivity(), GameWebSocketClient.GameWebSocketListe
     private fun sendClientReadyAction() {
         Log.i("MainActivity_WS", "Client is ready. Sending 'client_ready' to server.")
         binding.editTextWordInput.hint = "Waiting for opponent..."
-        gameWebSocketClient?.sendPlayerAction("client_ready", null)
+        gameWebSocketClient?.sendPlayerAction(ClientAction.CLIENT_READY, null)
     }
 
     override fun onResume() {
@@ -1448,7 +1449,7 @@ class MainActivity : AppCompatActivity(), GameWebSocketClient.GameWebSocketListe
         // Send the word to the server for validation
         Log.d("MainActivity_WS", "Sending word submission: $enteredWord")
         val payload = mapOf("word" to enteredWord)
-        gameWebSocketClient?.sendPlayerAction("submit_word", payload)
+        gameWebSocketClient?.sendPlayerAction(ClientAction.SUBMIT_WORD, payload)
 
         // UI feedback: Clear input, maybe show "Sending..."
         binding.editTextWordInput.text.clear()
@@ -1467,7 +1468,7 @@ class MainActivity : AppCompatActivity(), GameWebSocketClient.GameWebSocketListe
         }
         Log.d("MainActivity_WS", "Sending emoji reaction: ${emojiType.name}")
         val payload = mapOf("emoji" to emojiType.name) // Send enum name as string
-        gameWebSocketClient?.sendPlayerAction("send_emoji", payload)
+        gameWebSocketClient?.sendPlayerAction(ClientAction.SEND_EMOJI, payload)
 
         // Disable buttons immediately after sending to prevent spam
         setEmojiButtonsEnabled(false)

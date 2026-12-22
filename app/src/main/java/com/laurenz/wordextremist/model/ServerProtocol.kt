@@ -32,6 +32,20 @@ object ServerEvent {
     )
 }
 
+/** What the app sends: {"action_type": ..., "payload": {...}}. */
+object ClientAction {
+    const val CLIENT_READY = "client_ready"
+    const val SUBMIT_WORD = "submit_word"
+    const val SEND_EMOJI = "send_emoji"
+
+    fun message(actionType: String, payload: Map<String, Any?>?) = JSONObject().apply {
+        put("action_type", actionType)
+        if (payload != null) {
+            put("payload", JSONObject(payload))
+        }
+    }
+}
+
 /** The text of an "error" message, which the server sends at the top level or inside "payload". */
 fun serverErrorText(message: JSONObject): String {
     val text = message.optJSONObject("payload")?.optString("message").orEmpty()

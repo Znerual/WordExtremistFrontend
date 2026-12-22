@@ -1,5 +1,6 @@
 package com.laurenz.wordextremist
 
+import com.laurenz.wordextremist.model.ClientAction
 import com.laurenz.wordextremist.model.GameOver
 import com.laurenz.wordextremist.model.RoundEndReason
 import com.laurenz.wordextremist.model.ServerEvent
@@ -22,6 +23,15 @@ class ServerProtocolTest {
             ),
             ServerEvent.ALL
         )
+    }
+
+    @Test
+    fun actionsUseTheNamesTheServerKnows() {
+        assertEquals("client_ready", ClientAction.CLIENT_READY)
+        assertEquals("send_emoji", ClientAction.SEND_EMOJI)
+        val message = ClientAction.message(ClientAction.SUBMIT_WORD, mapOf("word" to "hot"))
+        assertEquals("submit_word", message.getString("action_type"))
+        assertEquals("hot", message.getJSONObject("payload").getString("word"))
     }
 
     private val gameOver = JSONObject(
