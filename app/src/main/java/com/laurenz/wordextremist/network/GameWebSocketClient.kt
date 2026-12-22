@@ -40,10 +40,11 @@ class GameWebSocketClient(
             return
         }
 
-        // Adjust WebSocket URL - REMOVED TOKEN PARAMETER
-        val wsUrl = ApiService.BASE_URL.replaceFirst("http", "ws") + "ws/game/$gameId?token=$jwtToken" // "${ApiService.BASE_URL.replace("http", "ws")}ws/game/$gameId?token=$googleIdToken"
+        // The token goes into a header: URLs end up in logs, on the device and on the server.
+        val wsUrl = ApiService.BASE_URL.replaceFirst("http", "ws") + "ws/game/$gameId"
         val request = Request.Builder()
             .url(wsUrl)
+            .header("Authorization", "Bearer $jwtToken")
             .build()
 
 
