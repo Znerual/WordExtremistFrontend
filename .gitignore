@@ -13,3 +13,13 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# IDE settings, release artefacts, backups and unused Firebase configuration
+/.idea/
+/app/release/
+*.aab
+*.apk
+*.jks
+*.keystore
+*.kt_old
+google-services.json
