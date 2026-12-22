@@ -43,6 +43,9 @@ import com.laurenz.wordextremist.model.GameState
 import com.laurenz.wordextremist.model.PlayerTurn
 import com.laurenz.wordextremist.network.GameWebSocketClient
 import com.laurenz.wordextremist.model.RoundEndReason
+import com.laurenz.wordextremist.model.GameOver
+import com.laurenz.wordextremist.model.ServerEvent
+import com.laurenz.wordextremist.model.serverErrorText
 import com.laurenz.wordextremist.ui.tutorial.TutorialManager
 import com.laurenz.wordextremist.ui.tutorial.TutorialStep
 import okhttp3.Response
@@ -382,14 +385,14 @@ class MainActivity : AppCompatActivity(), GameWebSocketClient.GameWebSocketListe
         Log.i("MainActivity", "Processing buffered initial payload of type: $type")
         try {
             when (type) {
-                "game_setup_ready" -> {
+                ServerEvent.GAME_SETUP_READY -> {
                     handleGameSetupReady(actualPayload)
                 }
-                "game_state_reconnect" -> {
+                ServerEvent.GAME_STATE_RECONNECT -> {
                     handleGameStateUpdate(actualPayload) // Reconnect also uses this
                     Log.i("MainActivity", "Buffered Reconnect state processed.")
                 }
-                "status" -> { // Could be an early "waiting for opponent"
+                ServerEvent.INFO_MESSAGE_TO_PLAYER -> { // Could be an early "waiting for opponent"
                     handleStatusMessage(actualPayload)
                 }
                 // Add other critical initial messages if necessary
@@ -764,7 +767,8 @@ class MainActivity : AppCompatActivity(), GameWebSocketClient.GameWebSocketListe
         if (isEntryAnimationPlaying) {
             // Buffer critical initial messages like game_started or game_state_reconnect
             val type = message.optString("type")
-            if (type == "game_setup_ready" || type == "game_state_reconnect" || type == "status") {
+            if (type == ServerEvent.GAME_SETUP_READY || type == ServerEvent.GAME_STATE_RECONNECT ||
+                type == ServerEvent.INFO_MESSAGE_TO_PLAYER) {
                 Log.d("MainActivity_WS", "Buffering message of type '$type' received during VS animation.")
                 initialGamePayload = message // Store the latest critical message
                 return // Don't process further until animation ends
@@ -779,20 +783,22 @@ class MainActivity : AppCompatActivity(), GameWebSocketClient.GameWebSocketListe
             Log.d("MainActivity_WS", "Message received: $message")
             try {
                 when (message.optString("type")) {
-                    "game_setup_ready" -> handleGameSetupReady(message.getJSONObject("payload"))
-                    "game_state_reconnect" -> handleReconnect(message.getJSONObject("payload"))
-                    "round_started" -> handleRoundStarted(message.getJSONObject("payload"))
-                    "new_round_started" -> handleNewRoundStarted(message.getJSONObject("payload"))
-                    "emoji_broadcast" -> handleEmojiBroadcastAction(message.getJSONObject("payload"))
-                    "validation_result" -> handleValidationResultFromServer(message.getJSONObject("payload"))
-                    "opponent_mistake" -> handleOpponentMistake(message.getJSONObject("payload"))
-                    "opponent_turn_ended" -> handleOpponentTurnEnded(message.getJSONObject("payload"))
-                    "timeout" -> handleTimeOut(message.getJSONObject("payload"))
-                    "round_over" -> handleRoundOverFromServer(message.getJSONObject("payload"))
-                    "game_over" -> handleGameOverFromServer(message.getJSONObject("payload"))
-                    "error" -> handleErrorFromServer(message.optString("message", "Unknown server error"))
-                    "info_message" -> handleInfoMessage(message.getJSONObject("payload"))
-                    "player_disconnected" -> handlePlayerDisconnected(message.getJSONObject("payload"))
+                    ServerEvent.GAME_SETUP_READY -> handleGameSetupReady(message.getJSONObject("payload"))
+                    ServerEvent.GAME_STATE_RECONNECT -> handleReconnect(message.getJSONObject("payload"))
+                    ServerEvent.ROUND_STARTED -> handleRoundStarted(message.getJSONObject("payload"))
+                    ServerEvent.NEW_ROUND_STARTED -> handleNewRoundStarted(message.getJSONObject("payload"))
+                    ServerEvent.EMOJI_BROADCAST -> handleEmojiBroadcastAction(message.getJSONObject("payload"))
+                    ServerEvent.VALIDATION_RESULT -> handleValidationResultFromServer(message.getJSONObject("payload"))
+                    ServerEvent.JUDGE_UNAVAILABLE -> handleJudgeUnavailable(message.getJSONObject("payload"))
+                    ServerEvent.OPPONENT_MISTAKE -> handleOpponentMistake(message.getJSONObject("payload"))
+                    ServerEvent.OPPONENT_TURN_ENDED -> handleOpponentTurnEnded(message.getJSONObject("payload"))
+                    ServerEvent.TIMEOUT -> handleTimeOut(message.getJSONObject("payload"))
+                    ServerEvent.GAME_OVER -> handleGameOverFromServer(message.getJSONObject("payload"))
+                    ServerEvent.ERROR, ServerEvent.ERROR_MESSAGE_BROADCAST ->
+                        handleErrorFromServer(serverErrorText(message))
+                    ServerEvent.ERROR_MESSAGE_TO_PLAYER -> handleRejectedAction(message.getJSONObject("payload"))
+                    ServerEvent.INFO_MESSAGE_TO_PLAYER -> handleStatusMessage(message.getJSONObject("payload"))
+                    ServerEvent.PLAYER_DISCONNECTED_INFORM -> handlePlayerDisconnected(message.getJSONObject("payload"))
                     // Add other message types as needed
                     else -> Log.w("MainActivity_WS", "Unknown message type received: ${message.optString("type")}")
                 }
@@ -933,14 +939,6 @@ class MainActivity : AppCompatActivity(), GameWebSocketClient.GameWebSocketListe
         }
     }
 
-    private fun handleInfoMessage(payload: JSONObject) {
-        val messageText = payload.optString("message", "Server information")
-        Log.i("MainActivity_WS", "Info from server: $messageText")
-        Toast.makeText(this, messageText, Toast.LENGTH_LONG).show()
-        // You could also display this in a non-modal way, e.g., a temporary TextView
-        // or update a status bar if the info is relevant to game flow (like "You timed out!").
-    }
-
     private fun handlePlayerDisconnected(payload: JSONObject) {
         val disconnectedPlayerId = payload.optString("player_id")
         val reason = payload.optString("reason", "disconnected") // Optional reason
@@ -1049,6 +1047,22 @@ class MainActivity : AppCompatActivity(), GameWebSocketClient.GameWebSocketListe
         updateUI()
     }
 
+    private fun handleJudgeUnavailable(payload: JSONObject) {
+        Toast.makeText(this, payload.optString("message"), Toast.LENGTH_LONG).show()
+        // The server gave the time back.
+        cancelTimer()
+        val secondsLeft = payload.optDouble("turn_time_left_seconds", gameState.turnDurationSeconds.toDouble())
+        timeLeftInMillis = (secondsLeft * 1000).toLong()
+        turnEndTimeMillis = System.currentTimeMillis() + timeLeftInMillis
+        updateUI()
+        startTurnTimerInternal()
+    }
+
+    private fun handleRejectedAction(payload: JSONObject) {
+        Toast.makeText(this, payload.optString("message"), Toast.LENGTH_SHORT).show()
+        updateUI() // Re-enables the input if it is still our turn
+    }
+
     private fun handleOpponentTurnEnded(payload: JSONObject) {
         Log.i("MainActivity_WS", "Handling opponent turn ended: $payload")
         try {
@@ -1093,17 +1107,24 @@ class MainActivity : AppCompatActivity(), GameWebSocketClient.GameWebSocketListe
             // Update the game state with the authoritative data from the server first.
             // This will correctly update mistake counts and scores for whoever timed out.
             gameState.updateFromJson(payload, ownUserId.toString())
+            cancelTimer() // A finished timer would keep the next one from starting
+
+            val charged = payload.optBoolean("mistake_charged", true)
+            val timedOutPlayer =
+                if (timedOutPlayerId == ownUserId.toString()) gameState.player1 else gameState.player2
+            timedOutPlayer.mistakesInCurrentRound =
+                payload.optInt("mistakes", timedOutPlayer.mistakesInCurrentRound)
 
             if (timedOutPlayerId == ownUserId.toString()) {
                 // It was ME who timed out.
                 Log.w("MainActivity_WS", "Confirmed: Local player timed out.")
                 Toast.makeText(this, "You ran out of time!", Toast.LENGTH_SHORT).show()
-                playMistakeAnimation(MistakeType.LOCAL)
+                if (charged) playMistakeAnimation(MistakeType.LOCAL)
             } else {
                 // It was the OPPONENT who timed out.
                 Log.i("MainActivity_WS", "Confirmed: Opponent timed out.")
                 Toast.makeText(this, "${gameState.player2.name} timed out!", Toast.LENGTH_SHORT).show()
-                playMistakeAnimation(MistakeType.OPPONENT)
+                if (charged) playMistakeAnimation(MistakeType.OPPONENT)
             }
 
             updateUI() // Refresh UI based on the new state from updateFromJson
@@ -1120,69 +1141,14 @@ class MainActivity : AppCompatActivity(), GameWebSocketClient.GameWebSocketListe
 
     }
 
-    private fun handleRoundOverFromServer(payload: JSONObject) {
-        Log.i("MainActivity_WS", "Handling round_over: $payload")
-        cancelTimer()
-        val winnerIdFromServer = payload.optString("winner_id", null) // ID of the round winner, or null for draw/other
-        val p1Score = payload.getInt("player1_score")
-        val p2Score = payload.getInt("player2_score")
-
-        gameState.player1.score = p1Score
-        gameState.player2.score = p2Score
-
-        val localPlayerServerId = gameState.player1.serverId
-        val outcome: RoundOutcome
-
-        if (winnerIdFromServer == null || winnerIdFromServer.isEmpty() || winnerIdFromServer.equals("null", ignoreCase = true)) {
-            outcome = RoundOutcome.DRAW
-        } else if (localPlayerServerId != null && localPlayerServerId == winnerIdFromServer) {
-            outcome = RoundOutcome.WIN
-        } else {
-            // If not a draw and local player didn't win, it's a loss for the local player
-            outcome = RoundOutcome.LOSS
-        }
-
-        playRoundOutcomeAnimation(outcome)
-
-        // Determine the name of the winner for the toast message
-        val roundWinnerPlayerState = when(winnerIdFromServer) {
-            gameState.player1.serverId -> gameState.player1
-            gameState.player2.serverId -> gameState.player2
-            else -> null
-        }
-
-        val messageToastText = when(outcome) {
-            RoundOutcome.WIN -> "YOU WIN Round ${gameState.currentRound}!"
-            RoundOutcome.LOSS -> if (roundWinnerPlayerState != null) {
-                "${roundWinnerPlayerState.name} wins Round ${gameState.currentRound}!"
-            } else {
-                "Round ${gameState.currentRound} lost." // Fallback
-            }
-            RoundOutcome.DRAW -> "Round ${gameState.currentRound} ended. It's a draw!"
-        }
-        Toast.makeText(this, messageToastText, Toast.LENGTH_LONG).show()
-
-        // Server should send a new 'game_state' or 'game_start' for the next round shortly
-        // Update UI to show scores, maybe disable input temporarily
-        gameState.currentRound = payload.getInt("next_round") // Assume server sends next round #
-        gameState.resetRoundMistakesAndWords() // Reset local tracking for the new round
-        updateUI()
-        binding.editTextWordInput.hint = "Waiting for next round..."
-        binding.editTextWordInput.isEnabled = false
-        binding.buttonSubmit.isEnabled = false
-        setEmojiButtonsEnabled(false)
-        // Wait for the next game_state/game_start message for the new sentence/prompt/turn
-    }
-
-
     private fun handleGameOverFromServer(payload: JSONObject) {
         Log.i("MainActivity_WS", "Handling game_over: $payload")
         cancelTimer()
-        val winnerId = payload.optString("winner_id", null)
-        val p1Score = payload.getInt("player1_final_score")
-        val p2Score = payload.getInt("player2_final_score")
-        val reasonString = payload.optString("reason", RoundEndReason.UNKNOWN.value)
-        val reason = RoundEndReason.fromValue(reasonString)
+        val result = GameOver.from(payload, ownUserId.toString())
+        val winnerId = result.winnerId
+        val p1Score = result.ownScore
+        val p2Score = result.opponentScore
+        val reason = result.reason
 
         gameState.player1.score = p1Score
         gameState.player2.score = p2Score
@@ -1719,10 +1685,7 @@ class MainActivity : AppCompatActivity(), GameWebSocketClient.GameWebSocketListe
     private fun handleTimerFinish() {
         binding.textViewTimer.text = "Time's up!"
         binding.tricklingSandView.stopTimerEffectAndFill()
-        Toast.makeText(this@MainActivity, "Time's up! Sending timeout.", Toast.LENGTH_SHORT).show()
-        playMistakeAnimation(MistakeType.LOCAL)
-        // gameWebSocketClient?.sendPlayerAction("timeout", null)
-        gameState.recordMistake() // Local reflection
+        // The server's "timeout" message says what this costs.
         updateUI()
         binding.editTextWordInput.isEnabled = false
         binding.buttonSubmit.isEnabled = false

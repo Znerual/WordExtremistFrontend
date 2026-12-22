@@ -47,6 +47,10 @@ android {
     kotlinOptions {
         jvmTarget = "11"
     }
+    testOptions {
+        // Lets code that writes to android.util.Log run in JVM tests.
+        unitTests.isReturnDefaultValues = true
+    }
     buildFeatures {
         compose = true
         viewBinding = true
@@ -102,6 +106,8 @@ dependencies {
 
 
     testImplementation(libs.junit)
+    // The JVM tests parse server messages; android.jar only has stubs for org.json.
+    testImplementation(libs.json)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

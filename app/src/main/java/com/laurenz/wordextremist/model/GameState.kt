@@ -110,8 +110,8 @@ data class GameState(
         currentSentence = payload.optString("current_sentence", currentSentence)
         currentPrompt = payload.optString("prompt", currentPrompt)
         wordToReplace = payload.optString("word_to_replace", wordToReplace)
-        currentRound = payload.optInt("round", currentRound)
-        language = payload.optString("language", language)
+        currentRound = payload.optInt("round", payload.optInt("new_round_number", currentRound))
+        language = payload.optString("game_language", language)
         turnDurationSeconds = payload.optInt("turn_duration_seconds", 30)
         lastActionTimestamp = (payload.optDouble("last_action_timestamp", 0.0) * 1000).toLong()
         val serverP1Id = payload.optString("player1_server_id")
@@ -129,13 +129,9 @@ data class GameState(
         if (serverP1Id == localPlayerActualServerId) {
             updatePlayerStateFromPayload(this.player1, serverP1Id, serverP1StateJson, "player1_state (local)")
             updatePlayerStateFromPayload(this.player2, serverP2Id, serverP2StateJson, "player2_state (opponent)")
-            //assignWords(payload.optJSONArray("player1_words"), wordsPlayedThisRoundByPlayer1)
-            //assignWords(payload.optJSONArray("player2_words"), wordsPlayedThisRoundByPlayer2)
         } else if (serverP2Id == localPlayerActualServerId) {
             updatePlayerStateFromPayload(this.player1, serverP2Id, serverP2StateJson, "player2_state (local)")
             updatePlayerStateFromPayload(this.player2, serverP1Id, serverP1StateJson, "player1_state (opponent)")
-            //assignWords(payload.optJSONArray("player2_words"), wordsPlayedThisRoundByPlayer1)
-            //assignWords(payload.optJSONArray("player1_words"), wordsPlayedThisRoundByPlayer2)
         } else {
             Log.e("GameStateUpdate", "LocalPlayerActualServerId ($localPlayerActualServerId) matched neither serverP1Id ($serverP1Id) nor serverP2Id ($serverP2Id). Player data might be incorrect.")
             // Fallback: try to update based on existing non-empty serverIds if previously set,
@@ -145,8 +141,6 @@ data class GameState(
             if (this.player1.serverId.isEmpty() && this.player2.serverId.isEmpty()) { // First time setup without clear mapping
                 updatePlayerStateFromPayload(this.player1, serverP1Id, serverP1StateJson, "player1_state (assumed local)")
                 updatePlayerStateFromPayload(this.player2, serverP2Id, serverP2StateJson, "player2_state (assumed opponent)")
-                //assignWords(payload.optJSONArray("player1_words"), wordsPlayedThisRoundByPlayer1)
-                //assignWords(payload.optJSONArray("player2_words"), wordsPlayedThisRoundByPlayer2)
             }
         }
 
@@ -197,7 +191,11 @@ data class GameState(
                 player.name = serverName
             }
             player.score = stateJson.optInt("score", player.score)
-            player.mistakesInCurrentRound = stateJson.optInt("mistakes", player.mistakesInCurrentRound)
+            player.mistakesInCurrentRound = stateJson.optInt("mistakes_in_current_round", player.mistakesInCurrentRound)
+            assignWords(
+                stateJson.optJSONArray("words_played"),
+                if (player === this.player1) wordsPlayedThisRoundByPlayer1 else wordsPlayedThisRoundByPlayer2
+            )
             Log.d("GameStateUpdate", "Updated $logContext: Name=${player.name}, SID=${player.serverId}, Score=${player.score}, Mistakes=${player.mistakesInCurrentRound}")
         } else {
             Log.w("GameStateUpdate", "$logContext: stateJson is null for serverId $serverId")
@@ -205,8 +203,8 @@ data class GameState(
     }
 
     private fun assignWords(wordsArray: org.json.JSONArray?, targetList: MutableList<String>) {
-        targetList.clear()
         if (wordsArray != null) {
+            targetList.clear()
             for (i in 0 until wordsArray.length()) {
                 targetList.add(wordsArray.optString(i, ""))
             }
