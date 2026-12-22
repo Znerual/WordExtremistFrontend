@@ -5,6 +5,13 @@ plugins {
 
 }
 
+// Backend addresses; override in gradle.properties, ~/.gradle/gradle.properties or with -P.
+// 10.0.2.2 is the development machine as seen from the Android emulator.
+val debugBaseUrl = providers.gradleProperty("wordextremist.debugBaseUrl")
+    .getOrElse("http://10.0.2.2:8000/").trimEnd('/') + "/"
+val releaseBaseUrl = providers.gradleProperty("wordextremist.releaseBaseUrl")
+    .getOrElse("").trimEnd('/') + "/"
+
 android {
     namespace = "com.laurenz.wordextremist"
     compileSdk = 35
@@ -26,10 +33,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-
+            buildConfigField("String", "BASE_URL", "\"$releaseBaseUrl\"")
         }
         debug {
-
+            buildConfigField("String", "BASE_URL", "\"$debugBaseUrl\"")
         }
     }
     compileOptions {
@@ -44,6 +51,16 @@ android {
         compose = true
         viewBinding = true
         buildConfig = true
+    }
+}
+
+// A release without a backend address would be useless, so refuse to build one.
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    val url = releaseBaseUrl
+    doFirst {
+        require(url.startsWith("https://")) {
+            "Set wordextremist.releaseBaseUrl to the https:// address of the backend."
+        }
     }
 }
 

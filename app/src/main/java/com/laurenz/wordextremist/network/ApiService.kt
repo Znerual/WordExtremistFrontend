@@ -1,5 +1,6 @@
 package com.laurenz.wordextremist.network
 
+import com.laurenz.wordextremist.BuildConfig
 import com.laurenz.wordextremist.model.BackendToken
 import com.laurenz.wordextremist.model.DeviceLoginRequestData
 
@@ -23,14 +24,9 @@ import retrofit2.http.Path
 
 interface ApiService {
 
-    // Use your actual backend URL. For local dev, it's often 10.0.2.2 for Android emulator.
     companion object {
-        // FOR LOCAL DEVELOPMENT WITH ANDROID EMULATOR:
-        const val BASE_URL ="http://10.0.2.2:8000/" // 10.0.2.2 is localhost for emulator
-        // FOR PHYSICAL DEVICE ON SAME WIFI (replace with your PC's local IP):
-        // const val BASE_URL = "http://192.168.1.100:8000/"
-        // FOR PRODUCTION:
-        // const val BASE_URL = "https://your-deployed-backend.com/"
+        // Set per build type in app/build.gradle.kts; see the Readme.
+        const val BASE_URL = BuildConfig.BASE_URL
     }
 
     // --- Keep Auth Endpoints (Commented out or active as needed) ---
