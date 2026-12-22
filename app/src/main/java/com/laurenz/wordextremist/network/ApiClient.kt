@@ -32,7 +32,8 @@ object ApiClient {
 
             // Define paths that require authentication
             val requiresAuth = originalRequest.url.encodedPath.startsWith("/api/v1/matchmaking/") ||
-                    originalRequest.url.encodedPath.startsWith("/api/v1/auth/users/me") // Add other auth paths
+                    originalRequest.url.encodedPath.startsWith("/api/v1/auth/users/me") ||
+                    originalRequest.url.encodedPath.startsWith("/api/v1/auth/users/others/") // Add other auth paths
 
             if (token != null && requiresAuth) {
                 val newRequest = originalRequest.newBuilder()
