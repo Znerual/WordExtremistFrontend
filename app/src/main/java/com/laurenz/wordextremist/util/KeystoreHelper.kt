@@ -79,6 +79,11 @@ object KeystoreHelper {
         return plainPassword
     }
 
+    // True if a password was saved, whether or not it can still be decrypted.
+    fun hasStoredPassword(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_FILE_NAME, Context.MODE_PRIVATE)
+            .contains(ENCRYPTED_PASSWORD_PREF_KEY)
+
     // Retrieves and decrypts the password. Returns null if not found or decryption fails.
     fun getStoredPassword(context: Context): String? {
         val prefs = context.getSharedPreferences(PREFS_FILE_NAME, Context.MODE_PRIVATE)

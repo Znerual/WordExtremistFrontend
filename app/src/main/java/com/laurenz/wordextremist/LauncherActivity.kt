@@ -8,7 +8,6 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.AdapterView
-import android.provider.Settings
 import android.widget.ArrayAdapter
 import android.widget.Toast
 import com.laurenz.wordextremist.auth.AuthManager
@@ -19,9 +18,7 @@ import com.google.android.gms.games.PlayGamesSdk
 //import com.laurenz.wordextremist.auth.AuthPgsStatus
 //import com.laurenz.wordextremist.auth.AuthViewModel
 import com.laurenz.wordextremist.databinding.ActivityLauncherBinding
-import com.laurenz.wordextremist.model.DeviceLoginRequestData
 import com.laurenz.wordextremist.ui.animation.AnimatedElement
-import com.laurenz.wordextremist.util.KeystoreHelper
 import com.laurenz.wordextremist.util.TokenManager
 import android.view.Choreographer
 import android.view.ViewTreeObserver
@@ -66,7 +63,6 @@ class LauncherActivity : AppCompatActivity() {
 
 
 
-    private var localClientIdentifier: String? = null // For device login
     private var currentUserDbId: Int? = null // Store current user's DB ID
 
     // --- DEBUG FLAG ---
@@ -98,13 +94,6 @@ class LauncherActivity : AppCompatActivity() {
         Log.d("LauncherActivity", "onCreate: Started") // ADDED LOG
         binding = ActivityLauncherBinding.inflate(layoutInflater)
         setContentView(binding.root)
-
-        localClientIdentifier = getLocalClientIdentifier() // Get device ID
-        if (localClientIdentifier == null) {
-            Toast.makeText(this, "Critical Error: Cannot identify device.", Toast.LENGTH_LONG).show()
-            finishAffinity() // Exit if no device ID
-            return
-        }
 
         // Initialize AuthViewModel and CredentialManager/PlayGamesSd
         if (!USE_DEBUG_AUTH) {
@@ -269,11 +258,6 @@ class LauncherActivity : AppCompatActivity() {
         tutorialManager.start()
     }
 
-    @SuppressLint("HardwareIds")
-    private fun getLocalClientIdentifier(): String? {
-        return Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
-    }
-
     private fun checkAuthAndLoadProfile() {
         binding.progressBarAuth.visibility = View.VISIBLE
         binding.buttonStartMatch.isEnabled = false
@@ -327,66 +311,6 @@ class LauncherActivity : AppCompatActivity() {
             }
         }
     }
-
-    private fun initiateDeviceLogin() {
-        val currentLocalClientId = localClientIdentifier ?: return // Should be available
-        var clientPassword = KeystoreHelper.getStoredPassword(this)
-        if (clientPassword == null) {
-            clientPassword = KeystoreHelper.generateAndStorePassword(this)
-            Log.i("LauncherActivity", "New client password generated and stored.")
-        }
-
-        binding.progressBarAuth.visibility = View.VISIBLE
-        binding.buttonStartMatch.isEnabled = false // Disable while authenticating
-        showDefaultProfileState("Authenticating...")
-
-        lifecycleScope.launch {
-            try {
-                val loginRequest = DeviceLoginRequestData(
-                    clientProvidedId = currentLocalClientId,
-                    clientGeneratedPassword = clientPassword
-                )
-                Log.d("LauncherActivity", "Calling /device-login with client ID: $currentLocalClientId")
-                val response = ApiClient.instance.deviceLogin(loginRequest)
-
-                if (response.isSuccessful && response.body() != null) {
-                    val backendTokenResponse = response.body()!!
-                    val expiresIn = backendTokenResponse.expiresIn ?: 3600
-                    TokenManager.saveToken(this@LauncherActivity, backendTokenResponse.accessToken, expiresIn)
-                    Log.i("LauncherActivity", "Device login successful. JWT received.")
-
-                    backendTokenResponse.user?.let { user ->
-                        Log.i("LauncherActivity", "User data from login: ${user.username}, Level: ${user.level}")
-                        updateProfileUI(user)
-                        cacheProfileInfo(user)
-                        currentUserDbId = user.id // Store user's DB ID
-                    } ?: run {
-                        // If user object not in login response, fetch it immediately
-                        Log.w("LauncherActivity", "User object not in login response, fetching via /users/me.")
-                        fetchUserProfile()
-                    }
-                    binding.buttonStartMatch.isEnabled = true
-                } else {
-                    val errorBody = response.errorBody()?.string() ?: "Device login failed"
-                    Log.e("LauncherActivity", "Error from /device-login: ${response.code()} - $errorBody")
-                    if (response.code() == 401) { // Unauthorized
-                        Log.w("LauncherActivity", "Device login 401. Clearing stored password and retrying registration.")
-                        KeystoreHelper.clearStoredPassword(this@LauncherActivity) // Clear potentially bad password
-                        // Optionally retry login once, which will re-register with new password
-                        initiateDeviceLogin() // Be careful of infinite loops here; add a retry counter if needed
-                    } else {
-                        showDefaultProfileState("Authentication failed.")
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e("LauncherActivity", "Exception during /device-login", e)
-                showDefaultProfileState("Connection error during login.")
-            } finally {
-                binding.progressBarAuth.visibility = View.GONE
-            }
-        }
-    }
-
 
     private fun loadCachedProfileInfo() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -738,7 +662,7 @@ class LauncherActivity : AppCompatActivity() {
             Toast.makeText(this, "Profile section clicked.", Toast.LENGTH_SHORT).show()
             // Optionally, re-fetch profile on click if you want to ensure it's super fresh
             val token = TokenManager.getToken(this)
-            if (token == null) initiateDeviceLogin()
+            if (token == null) checkAuthAndLoadProfile()
 
             val intent = Intent(this, EditProfileActivity::class.java)
             editProfileResultLauncher.launch(intent)
